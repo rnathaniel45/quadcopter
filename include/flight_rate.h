@@ -4,7 +4,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef enum { RATE_2KHZ=2000, RATE_4KHZ=4000 } RateProfile;
+typedef enum { RATE_1KHZ=1000, RATE_1600HZ=1600, RATE_2KHZ=2000, RATE_4KHZ=4000 } RateProfile;
 typedef enum { RATE_UPDATED, RATE_HELD, RATE_INVALID, RATE_FAULT } RateStatus;
 typedef struct {
     bool valid;

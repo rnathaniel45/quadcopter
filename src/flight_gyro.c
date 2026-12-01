@@ -2,13 +2,20 @@
 #include <math.h>
 #include <string.h>
 bool flight_gyro_reset(GyroContext *c,RateProfile profile){
+    return flight_gyro_reset_odr(c,profile,8000);
+}
+bool flight_gyro_reset_odr(GyroContext *c,RateProfile profile,unsigned gyro_hz){
     if(!c)return false;
     memset(c,0,sizeof(*c));
-    if(profile!=RATE_2KHZ && profile!=RATE_4KHZ)return false;
-    c->period_us=125;
-    /* Butterworth fourth order, fc = 0.20 * PID rate, fs = 8000 Hz. */
+    if(profile!=RATE_1KHZ && profile!=RATE_1600HZ &&
+       profile!=RATE_2KHZ && profile!=RATE_4KHZ)return false;
+    if(gyro_hz<(unsigned)profile || gyro_hz>8000)return false;
+    /* Integer capture timestamps, including fractional periods such as 312.5 us. */
+    c->min_interval_us=(800000u+gyro_hz-1)/gyro_hz;
+    c->max_interval_us=1200000u/gyro_hz;
+    /* Butterworth fourth order, fc = 0.20 * PID rate, fs = physical gyro ODR. */
     const float q[2]={0.5411961f,1.3065630f};
-    float w=6.283185307f*.20f*(float)profile/8000.f;
+    float w=6.283185307f*.20f*(float)profile/(float)gyro_hz;
     for(int j=0;j<2;j++){
         float a=sinf(w)/(2*q[j]), b=(1-cosf(w))/(2*(1+a));
         float *k=c->coefficients[j];
@@ -17,8 +24,8 @@ bool flight_gyro_reset(GyroContext *c,RateProfile profile){
     return true;
 }
 bool flight_gyro_push(GyroContext *c,uint64_t t,const float rate[3]){
-    if(!c||!c->period_us||c->fault)return false;
-    if(!rate||(c->started&&(t<=c->last_us||t-c->last_us<100||t-c->last_us>150)))goto bad;
+    if(!c||!c->min_interval_us||c->fault)return false;
+    if(!rate||(c->started&&(t<=c->last_us||t-c->last_us<c->min_interval_us||t-c->last_us>c->max_interval_us)))goto bad;
     for(int i=0;i<3;i++)if(!isfinite(rate[i])||fabsf(rate[i])>10.f)goto bad;
     for(int i=0;i<3;i++){
         float x=rate[i];

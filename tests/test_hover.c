@@ -8,12 +8,15 @@
 static void simulate(RateProfile profile,int delayed){
     NavContext nav={0};RateContext fast;GyroContext gyro;FlightConfig cfg;flight_default_config(&cfg);
     cfg.compiled_initial_conditions_verified=true;assert(flight_nav_reset(&nav,&cfg)==FLIGHT_OK);
-    assert(flight_rate_reset(&fast,profile,0));assert(flight_gyro_reset(&gyro,profile));
-    const double h=.000125,m=.066,g=9.81,a=.04385/sqrt(2),I[]={2.65754e-5,3.46855e-5,5.94428e-5};
+    assert(flight_rate_reset(&fast,profile,0));unsigned gyro_hz=profile<=RATE_1600HZ?3200:8000;
+    assert(flight_gyro_reset_odr(&gyro,profile,gyro_hz));
+    const double h=profile<=RATE_1600HZ?.0000625:.000125,m=.066,g=9.81,a=.04385/sqrt(2),I[]={2.65754e-5,3.46855e-5,5.94428e-5};
     double xyz[]={0,0,-.05},v[3]={0},w[3]={0},ang[3]={0},th[4]={0},cmd[4]={0},pending[4]={0};
     double accsum[3]={0},wsum[3]={0};unsigned count=0,apply=0,period=1000000u/profile;
     FlightSnapshot s={0};NavResult n;RateDemand d;double alt2=0,vel2=0,maxangle=0;unsigned samples=0,sat=0;
-    for(unsigned us=0;us<=14000000;us+=125){
+    unsigned step_half_us=profile<=RATE_1600HZ?125:250;
+    for(unsigned half_us=0;half_us<=28000000;half_us+=step_half_us){
+        unsigned us=half_us/2;
         if(us==apply)memcpy(cmd,pending,sizeof(cmd));
         if(us==4000000)w[0]+=.4;
         double cp=cos(ang[1]),sp=sin(ang[1]),cr=cos(ang[0]),sr=sin(ang[0]),cy=cos(ang[2]),sy=sin(ang[2]);
@@ -24,7 +27,7 @@ static void simulate(RateProfile profile,int delayed){
         if(us==0)ground=m*g;
         double f[]={ground*sp/m,-ground*cp*sr/m,(-thrust-ground*cp*cr)/m};
         float raw[]={(float)w[0],(float)w[1],(float)w[2]};RateGyro prev=gyro.latest;
-        assert(flight_gyro_push(&gyro,us,raw));
+        if(half_us%(2000000u/gyro_hz)==0)assert(flight_gyro_push(&gyro,us,raw));
         for(int j=0;j<3;j++){accsum[j]+=f[j];wsum[j]+=w[j];}count++;
         double height=.05+.75*fmin(1,fmax(0,((double)us-500000)/2000000))+(us>=6000000?.15:0);
         double north=us>=8000000 && us<10000000?.12:0;
@@ -45,6 +48,7 @@ static void simulate(RateProfile profile,int delayed){
             unsigned k=us/period;bool hold=delayed && k%83==16;
             RateGyro sample=delayed && k%5==2?prev:gyro.latest;
             RateStatus status=flight_rate_step(&fast,us,us+(delayed&&k%3==1?period/4:0),hold?NULL:&sample,&d);
+            if(status!=(hold?RATE_HELD:RATE_UPDATED))fprintf(stderr,"profile=%u delayed=%d slot=%u capture=%llu last=%llu status=%d\n",(unsigned)profile,delayed,us,(unsigned long long)sample.capture_us,(unsigned long long)fast.last_capture,status);
             assert(status==(hold?RATE_HELD:RATE_UPDATED));
             if(status==RATE_UPDATED){
                 apply=us+(delayed?250:0);assert(apply<d.expires_us);
@@ -69,8 +73,8 @@ static void simulate(RateProfile profile,int delayed){
     }
     double alt=sqrt(alt2/samples),vel=sqrt(vel2/samples);
     printf("%u Hz delayed=%d: 14 s height RMS %.5f m, horizontal speed RMS %.5f m/s, peak tilt %.3f deg, sat %.5f\n",
-           profile,delayed,alt,vel,maxangle*180/3.14159265,sat/104000.);
-    assert(alt<=.08 && vel<=.08 && maxangle<.2618 && sat/104000.<=.01);
+           profile,delayed,alt,vel,maxangle*180/3.14159265,sat*h/13.);
+    assert(alt<=.08 && vel<=.08 && maxangle<.2618 && sat*h/13.<=.01);
 }
-int main(void){simulate(RATE_2KHZ,0);simulate(RATE_2KHZ,1);simulate(RATE_4KHZ,0);simulate(RATE_4KHZ,1);}
+int main(void){simulate(RATE_1KHZ,0);simulate(RATE_1KHZ,1);simulate(RATE_1600HZ,0);simulate(RATE_1600HZ,1);simulate(RATE_2KHZ,0);simulate(RATE_2KHZ,1);simulate(RATE_4KHZ,0);simulate(RATE_4KHZ,1);}
 

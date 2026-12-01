@@ -9,7 +9,7 @@ bool flight_demand_current(RateStatus status,const RateDemand *out,uint64_t hand
 bool flight_rate_reset(RateContext *c,RateProfile profile,uint64_t epoch){
     if(!c)return false;
     memset(c,0,sizeof(*c));
-    if((profile!=RATE_2KHZ && profile!=RATE_4KHZ)||epoch>UINT64_MAX-10000)return false;
+    if((profile!=RATE_1KHZ && profile!=RATE_1600HZ && profile!=RATE_2KHZ && profile!=RATE_4KHZ)||epoch>UINT64_MAX-10000)return false;
     c->period_us=1000000u/(unsigned)profile;
     c->epoch_us=epoch;
     return true;
@@ -42,7 +42,8 @@ RateStatus flight_rate_step(RateContext *c,uint64_t slot,uint64_t now,const Rate
         *out=c->last;out->skipped_slots=skipped;return RATE_HELD;
     }
     if(g->capture_us<c->epoch_us||now-g->capture_us>p ||
-       (c->started && g->capture_us-c->last_capture>2*p+p/2))return fail(c);
+       /* Round fractional capture intervals up to the clock resolution. */
+       (c->started && g->capture_us-c->last_capture>2*p+(p+1)/2))return fail(c);
     for(int i=0;i<3;i++)if(!isfinite(g->body_rad_s[i]) || fabsf(g->body_rad_s[i])>10.f)return fail(c);
     float dt=(float)(c->started?g->capture_us-c->last_capture:p)*1e-6f;
     float d[4],inext[2],fnext[2];

@@ -49,7 +49,7 @@ static void disturbance(RateProfile profile,int delayed){
 }
 int main(void){
     int masks[]={0,1,2,4,8,16,31};
-    for(unsigned j=0;j<sizeof(masks)/sizeof(masks[0]);j++){disturbance(RATE_2KHZ,masks[j]);disturbance(RATE_4KHZ,masks[j]);}
+    for(unsigned j=0;j<sizeof(masks)/sizeof(masks[0]);j++){disturbance(RATE_1KHZ,masks[j]);disturbance(RATE_1600HZ,masks[j]);disturbance(RATE_2KHZ,masks[j]);disturbance(RATE_4KHZ,masks[j]);}
     return 0;
 }
 
